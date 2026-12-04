@@ -1,0 +1,14 @@
+# gizli dosyalar (API key burada)
+.env
+.streamlit/secrets.toml
+
+# cikti klasorleri
+figure/
+data/cache/
+
+# python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+venv/
+.venv/
