@@ -9,6 +9,7 @@ from streamlit_folium import st_folium
 
 import config
 from core.ant_algorithm import AntColony
+from core import matrix_utils
 from core.matrix_utils import build_distance_matrix, geocode_locations, get_api_key
 from data.coordinates import get_locations
 from visual.plotting import convergence_plot, route_map
@@ -23,25 +24,40 @@ st.caption("Senaryo 4 · Antalya Muratpaşa'daki kargo şubesinden çıkıp 20 m
 # ---------------- veriyi hazirla ----------------
 @st.cache_data(show_spinner="Koordinatlar ve mesafe matrisi hazırlanıyor...")
 def veriyi_yukle(api_key):
+    matrix_utils.HATALAR.clear()
     locations = get_locations()
     coord_kaynak = "dosya (yaklaşık)"
     if api_key:
         try:
             locations, coord_kaynak = geocode_locations(locations, api_key, config.COORD_CACHE)
         except Exception as e:
-            print("geocode hatasi:", e)
+            matrix_utils.HATALAR.append(f"Geocoding: {e}")
     dist, dur, kaynak = build_distance_matrix(locations, api_key, config.ROAD_FACTOR,
                                               config.DISTANCE_CACHE)
-    return locations, dist, dur, coord_kaynak, kaynak
+    return locations, dist, dur, coord_kaynak, kaynak, list(matrix_utils.HATALAR)
 
 
 api_key = get_api_key()
-locations, dist, dur, coord_kaynak, mesafe_kaynak = veriyi_yukle(api_key)
+locations, dist, dur, coord_kaynak, mesafe_kaynak, hatalar = veriyi_yukle(api_key)
 
-if mesafe_kaynak == "haversine":
-    st.warning("Google Maps API anahtarı bulunamadı (ya da API hata verdi). Mesafeler kuş uçuşu × "
+if st.sidebar.button("🔄 Verileri yeniden yükle (cache temizle)"):
+    st.cache_data.clear()
+    for f in [config.DISTANCE_CACHE, config.COORD_CACHE]:
+        if os.path.exists(f):
+            os.remove(f)
+    (st.rerun if hasattr(st, "rerun") else st.experimental_rerun)()
+
+if not api_key:
+    st.warning("Google Maps API anahtarı bulunamadı. Mesafeler kuş uçuşu × "
                f"{config.ROAD_FACTOR} ile yaklaşık hesaplandı. Gerçek yol mesafeleri için `.env` "
-               "dosyasına `GOOGLE_MAPS_API_KEY` ekleyin.")
+               "dosyasına `GOOGLE_MAPS_API_KEY=...` ekleyin.")
+elif mesafe_kaynak == "haversine":
+    st.error("API anahtarı bulundu ama Google mesafe isteğini reddetti, kuş uçuşu × "
+             f"{config.ROAD_FACTOR} kullanılıyor. Google Cloud Console'da **Routes API** ve "
+             "**Geocoding API**'nin etkin olduğundan ve projede faturalandırmanın açık olduğundan emin olun.")
+    with st.expander("Google'dan gelen hata mesajları"):
+        for h in hatalar:
+            st.code(h)
 else:
     st.success(f"Yol mesafeleri Google Distance Matrix API'den alındı (kaynak: {mesafe_kaynak}).")
 

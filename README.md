@@ -4,7 +4,7 @@
 
 > Antalya'nın Muratpaşa ilçesindeki bir kargo firması 20 farklı mağazaya günde 1 kez uğramak zorundadır. En kısa rotayı seçiniz.
 
-Bu projede kargo şubesinden (depo) çıkıp 20 mağazanın hepsine bir kez uğrayan ve tekrar şubeye dönen en kısa rota **Karınca Kolonisi Algoritması (Ant Colony Optimization – ACO)** ile bulunuyor. Derste kuş uçuşu mesafe ile yaptığımız uygulamadan farklı olarak koordinatlar **Google Geocoding API**, gerçek yol mesafeleri ise **Google Distance Matrix API (driving)** ile alınıyor. Sonuçlar **Streamlit** arayüzünde harita ve grafik olarak gösteriliyor.
+Bu projede kargo şubesinden (depo) çıkıp 20 mağazanın hepsine bir kez uğrayan ve tekrar şubeye dönen en kısa rota **Karınca Kolonisi Algoritması (Ant Colony Optimization – ACO)** ile bulunuyor. Derste kuş uçuşu mesafe ile yaptığımız uygulamadan farklı olarak koordinatlar **Google Geocoding API**, gerçek yol mesafeleri ise **Google Routes API – Compute Route Matrix (driving)** ile alınıyor. Sonuçlar **Streamlit** arayüzünde harita ve grafik olarak gösteriliyor.
 
 ## 📁 Proje Yapısı
 
@@ -41,7 +41,7 @@ pip install -r requirements.txt
 
 ### Google Maps API anahtarı
 
-1. [Google Cloud Console](https://console.cloud.google.com/) üzerinden bir proje oluşturup **Geocoding API** ve **Distance Matrix API**'yi etkinleştirin.
+1. [Google Cloud Console](https://console.cloud.google.com/) üzerinden bir proje oluşturup faturalandırmayı açın, **Geocoding API** ve **Routes API**'yi etkinleştirin. (Eski Distance Matrix API 2025 itibarıyla "legacy" olduğu için yeni projelerde açılamıyor; kod önce Routes API'yi, olmazsa Distance Matrix API'yi deniyor.)
 2. Bir API anahtarı oluşturun.
 3. Anahtarı aşağıdaki iki yoldan biriyle ekleyin:
 
@@ -112,4 +112,4 @@ Depo: Kargo Şubesi – Doğuyaka Mah. · Mağazalar: Kaleiçi, MarkAntalya AVM,
 
 ## 🛠️ Kullanılan Teknolojiler
 
-Python · NumPy · Pandas · Matplotlib · Folium · Streamlit · Google Maps Geocoding & Distance Matrix API
+Python · NumPy · Pandas · Matplotlib · Folium · Streamlit · Google Maps Geocoding & Routes API

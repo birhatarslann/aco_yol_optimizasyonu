@@ -1,7 +1,10 @@
 # core/matrix_utils.py
 # Google Maps API ile:
 #   1) adreslerden koordinat alma (Geocoding API)
-#   2) noktalar arasi yol mesafesi matrisi (Distance Matrix API, driving)
+#   2) noktalar arasi yol mesafesi matrisi (driving)
+#      - once yeni Routes API (computeRouteMatrix) deneniyor
+#      - olmazsa eski Distance Matrix API deneniyor
+#        (Google, Distance Matrix API'yi 2025'te "legacy" yapti, yeni projelerde acilamiyor)
 # googlemaps kutuphanesi yerine direkt requests ile API'ye istek atiyorum.
 import json
 import os
@@ -13,6 +16,10 @@ from core.haversine import haversine
 
 GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json"
 DISTANCE_URL = "https://maps.googleapis.com/maps/api/distancematrix/json"
+ROUTES_URL = "https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix"
+
+# arayuzde gostermek icin en son alinan API hatalari
+HATALAR = []
 
 
 def get_api_key():
@@ -24,7 +31,7 @@ def get_api_key():
         pass
     key = os.getenv("GOOGLE_MAPS_API_KEY")
     if key:
-        return key
+        return key.strip().strip('"').strip("'")
     try:
         import streamlit as st
         return st.secrets["GOOGLE_MAPS_API_KEY"]
@@ -54,6 +61,7 @@ def geocode_locations(locations, api_key, cache_path=None):
             return cache, "cache"
 
     result = []
+    basarili = 0
     for loc in locations:
         yeni = dict(loc)
         params = {"address": loc["adres"], "key": api_key, "region": "tr", "language": "tr"}
@@ -62,13 +70,55 @@ def geocode_locations(locations, api_key, cache_path=None):
             konum = r["results"][0]["geometry"]["location"]
             yeni["lat"], yeni["lng"] = konum["lat"], konum["lng"]
             yeni["google_adres"] = r["results"][0]["formatted_address"]
+            basarili += 1
         else:
-            print("Geocode olmadi:", loc["isim"], r.get("status"))
+            hata = f"Geocoding: {r.get('status')} {r.get('error_message', '')}"
+            print("Geocode olmadi:", loc["isim"], hata)
+            if hata not in HATALAR:
+                HATALAR.append(hata)
         result.append(yeni)
 
-    if cache_path:
+    if basarili == 0:
+        return result, "dosya (geocoding başarısız)"
+    # sadece hepsi basariliysa kaydet, yoksa bir dahakine tekrar denensin
+    if cache_path and basarili == len(locations):
         _save_cache(cache_path, result)
     return result, "google"
+
+
+def routes_api_matrix(locations, api_key):
+    """Yeni Routes API (computeRouteMatrix) ile mesafe (km) ve sure (dk) matrisi.
+    21x21 = 441 eleman, tek istekte sinir 625 oldugu icin tek seferde istenebiliyor."""
+    n = len(locations)
+    dist = np.full((n, n), np.inf)
+    dur = np.full((n, n), np.inf)
+    np.fill_diagonal(dist, 0)
+    np.fill_diagonal(dur, 0)
+
+    noktalar = [{"waypoint": {"location": {"latLng": {"latitude": l["lat"], "longitude": l["lng"]}}}}
+                for l in locations]
+    body = {"origins": noktalar, "destinations": noktalar, "travelMode": "DRIVE"}
+    headers = {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": api_key,
+        "X-Goog-FieldMask": "originIndex,destinationIndex,distanceMeters,duration,condition",
+    }
+    r = requests.post(ROUTES_URL, json=body, headers=headers, timeout=30)
+    data = r.json()
+    if r.status_code != 200:
+        if isinstance(data, list) and data:  # hata bazen liste icinde geliyor
+            data = data[0]
+        hata = data.get("error", {}) if isinstance(data, dict) else {}
+        raise RuntimeError(f"Routes API: {hata.get('status', r.status_code)} {hata.get('message', '')}")
+
+    for el in data:
+        i, j = el.get("originIndex", 0), el.get("destinationIndex", 0)
+        if i == j:
+            continue
+        if el.get("condition") == "ROUTE_EXISTS":
+            dist[i][j] = el.get("distanceMeters", 0) / 1000.0
+            dur[i][j] = float(el.get("duration", "0s").rstrip("s")) / 60.0
+    return dist, dur
 
 
 def google_distance_matrix(locations, api_key):
@@ -91,7 +141,7 @@ def google_distance_matrix(locations, api_key):
         }
         r = requests.get(DISTANCE_URL, params=params, timeout=20).json()
         if r.get("status") != "OK":
-            raise RuntimeError("Distance Matrix hatasi: " + str(r.get("status")) + " " + str(r.get("error_message", "")))
+            raise RuntimeError("Distance Matrix API: " + str(r.get("status")) + " " + str(r.get("error_message", "")))
 
         for i, row in enumerate(r["rows"]):
             for j, el in enumerate(row["elements"]):
@@ -126,13 +176,17 @@ def build_distance_matrix(locations, api_key=None, road_factor=1.3, cache_path=N
             cache = _load_cache(cache_path)
             if cache and len(cache["dist"]) == len(locations):
                 return np.array(cache["dist"]), np.array(cache["dur"]), "cache"
-        try:
-            dist, dur = google_distance_matrix(locations, api_key)
-            if cache_path:
-                _save_cache(cache_path, {"dist": dist.tolist(), "dur": dur.tolist()})
-            return dist, dur, "google"
-        except Exception as e:
-            print("Google API calismadi, haversine kullaniliyor:", e)
+        # once yeni Routes API, olmazsa eski Distance Matrix API
+        for isim, fonk in [("Routes API", routes_api_matrix), ("Distance Matrix API", google_distance_matrix)]:
+            try:
+                dist, dur = fonk(locations, api_key)
+                if cache_path:
+                    _save_cache(cache_path, {"dist": dist.tolist(), "dur": dur.tolist()})
+                return dist, dur, "google " + isim
+            except Exception as e:
+                print(isim, "calismadi:", e)
+                HATALAR.append(str(e))
+        print("Google API calismadi, haversine kullaniliyor")
 
     dist, dur = haversine_matrix(locations, road_factor)
     return dist, dur, "haversine"
