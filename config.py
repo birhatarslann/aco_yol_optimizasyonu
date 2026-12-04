@@ -17,3 +17,4 @@ ROAD_FACTOR = 1.3
 # Mesafe matrisi her seferinde API'den cekilmesin diye buraya kaydediliyor
 DISTANCE_CACHE = "data/cache/distance_matrix.json"
 COORD_CACHE = "data/cache/coordinates.json"
+OSM_COORD_CACHE = "data/cache/osm_coordinates.json"  # OpenStreetMap (Nominatim) koordinatlari
