@@ -20,7 +20,8 @@ aco_yol_optimizasyonu/
 │   └── coordinates.py        # Depo + 20 mağazanın adresleri
 ├── core/
 │   ├── haversine.py          # Kuş uçuşu mesafe (yedek)
-│   ├── matrix_utils.py       # Google Geocoding + Distance Matrix API
+│   ├── matrix_utils.py       # Google Geocoding + Routes / Distance Matrix API
+│   ├── osm_utils.py          # OpenStreetMap yedeği (Nominatim + OSRM)
 │   └── ant_algorithm.py      # ACO algoritması
 ├── visual/
 │   └── plotting.py           # Folium harita + yakınsama grafiği
@@ -57,7 +58,11 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 
 `.env`, `.streamlit/secrets.toml`, `figure/` ve `data/cache/` **.gitignore** içinde olduğu için repoya gönderilmez.
 
-> Anahtar yoksa ya da API hata verirse uygulama durmuyor; dosyadaki yaklaşık koordinatlar ve **kuş uçuşu × 1.3** mesafe ile çalışmaya devam ediyor ve arayüzde uyarı gösteriyor.
+> **Anahtar yoksa ya da Google hata verirse** uygulama durmuyor, OpenStreetMap tabanlı ücretsiz servislere geçiyor:
+> - Koordinatlar: **Nominatim** (OpenStreetMap adres arama)
+> - Yol mesafeleri: **OSRM** (OpenStreetMap verisiyle gerçek sürüş mesafesi)
+>
+> Bunlara da ulaşılamazsa son çare olarak **kuş uçuşu × 1.3** kullanılıyor. Hangi kaynağın kullanıldığı arayüzün üstünde yazıyor.
 
 ## ▶️ Çalıştırma
 
@@ -112,4 +117,4 @@ Depo: Kargo Şubesi – Doğuyaka Mah. · Mağazalar: Kaleiçi, MarkAntalya AVM,
 
 ## 🛠️ Kullanılan Teknolojiler
 
-Python · NumPy · Pandas · Matplotlib · Folium · Streamlit · Google Maps Geocoding & Routes API
+Python · NumPy · Pandas · Matplotlib · Folium · Streamlit · Google Maps Geocoding & Routes API · OpenStreetMap (Nominatim, OSRM)

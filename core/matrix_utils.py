@@ -13,6 +13,7 @@ import numpy as np
 import requests
 
 from core.haversine import haversine
+from core.osm_utils import osrm_matrix
 
 GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json"
 DISTANCE_URL = "https://maps.googleapis.com/maps/api/distancematrix/json"
@@ -170,23 +171,31 @@ def haversine_matrix(locations, road_factor=1.0):
 
 def build_distance_matrix(locations, api_key=None, road_factor=1.3, cache_path=None):
     """Ana fonksiyon. Donus: (mesafe_matrisi, sure_matrisi, kaynak)
-    kaynak: 'google', 'cache' ya da 'haversine'"""
-    if api_key:
-        if cache_path:
-            cache = _load_cache(cache_path)
-            if cache and len(cache["dist"]) == len(locations):
-                return np.array(cache["dist"]), np.array(cache["dur"]), "cache"
-        # once yeni Routes API, olmazsa eski Distance Matrix API
-        for isim, fonk in [("Routes API", routes_api_matrix), ("Distance Matrix API", google_distance_matrix)]:
-            try:
-                dist, dur = fonk(locations, api_key)
-                if cache_path:
-                    _save_cache(cache_path, {"dist": dist.tolist(), "dur": dur.tolist()})
-                return dist, dur, "google " + isim
-            except Exception as e:
-                print(isim, "calismadi:", e)
-                HATALAR.append(str(e))
-        print("Google API calismadi, haversine kullaniliyor")
+    Sira: Google (anahtar varsa) -> OpenStreetMap (OSRM) -> kus ucusu (haversine)"""
+    if cache_path:
+        cache = _load_cache(cache_path)
+        eski_kaynak = cache.get("kaynak", "") if cache else ""
+        # anahtar varsa ama cache google'dan degilse cache'i kullanma, google'i dene
+        if cache and len(cache["dist"]) == len(locations) and not (api_key and not eski_kaynak.startswith("google")):
+            return np.array(cache["dist"]), np.array(cache["dur"]), cache.get("kaynak", "cache") + " (cache)"
 
+    denemeler = []
+    if api_key:
+        # once yeni Routes API, olmazsa eski Distance Matrix API
+        denemeler.append(("google Routes API", lambda: routes_api_matrix(locations, api_key)))
+        denemeler.append(("google Distance Matrix API", lambda: google_distance_matrix(locations, api_key)))
+    denemeler.append(("OpenStreetMap (OSRM)", lambda: osrm_matrix(locations)))
+
+    for isim, fonk in denemeler:
+        try:
+            dist, dur = fonk()
+            if cache_path:
+                _save_cache(cache_path, {"kaynak": isim, "dist": dist.tolist(), "dur": dur.tolist()})
+            return dist, dur, isim
+        except Exception as e:
+            print(isim, "calismadi:", e)
+            HATALAR.append(f"{isim}: {e}")
+
+    print("Hicbir servis calismadi, haversine kullaniliyor")
     dist, dur = haversine_matrix(locations, road_factor)
     return dist, dur, "haversine"
