@@ -58,18 +58,18 @@ optimize = st.sidebar.radio("Neye göre optimize edilsin?", ["Mesafe (km)", "Sü
 seed_kullan = st.sidebar.checkbox("Sabit seed (tekrarlanabilir sonuç)", value=False)
 seed = st.sidebar.number_input("Seed", 0, 9999, 42) if seed_kullan else None
 
-baslat = st.sidebar.button("🚀 Algoritmayı Başlat", type="primary", width="stretch")
+baslat = st.sidebar.button("🚀 Algoritmayı Başlat", type="primary")
 
 
 # ---------------- lokasyonlar ----------------
 with st.expander(f"📍 Lokasyonlar ({len(locations)} nokta, koordinat kaynağı: {coord_kaynak})"):
     df = pd.DataFrame([{"Nokta": l["isim"], "Adres": l.get("google_adres", l["adres"]),
                         "Enlem": round(l["lat"], 5), "Boylam": round(l["lng"], 5)} for l in locations])
-    st.dataframe(df, width="stretch", hide_index=True)
+    st.dataframe(df, hide_index=True)
 
 with st.expander("📏 Mesafe matrisi (km)"):
     isimler = [l["isim"].split(" - ")[-1] for l in locations]
-    st.dataframe(pd.DataFrame(dist, index=isimler, columns=isimler).round(2), width="stretch")
+    st.dataframe(pd.DataFrame(dist, index=isimler, columns=isimler).round(2))
 
 
 # ---------------- algoritma ----------------
@@ -118,6 +118,6 @@ if "sonuc" in st.session_state:
         sira = [{"Sıra": k, "Nokta": locations[i]["isim"],
                  "Önceki noktadan (km)": round(dist[path[k - 1]][i], 2) if k > 0 else 0.0}
                 for k, i in enumerate(path)]
-        st.dataframe(pd.DataFrame(sira), hide_index=True, width="stretch", height=300)
+        st.dataframe(pd.DataFrame(sira), hide_index=True, height=300)
 else:
     st.info("👈 Soldan parametreleri seçip **Algoritmayı Başlat** butonuna basın.")
